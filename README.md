@@ -11,21 +11,17 @@ Alpha Evolve is a research project for evolving cross-sectional trading alphas, 
 - A dashboard API + bundled UI for launching runs and monitoring results (`scripts/run_dashboard.py`, `src/alpha_evolve/dashboard`).
 - Reproducibility and analysis tooling for benchmark/scientific runs (`scripts/`, `artifacts/`, `docs/reference/research-paper-addendum-2026-02-15.md`, `docs/reference/compute-scaling-goal-checklist.md`).
 
-## Current Research Status (Documented in Repo)
+## Compute-scaling experiment
 
-- Latest documented research updates:
-  - `docs/reference/research-paper-addendum-2026-02-15.md`
-  - `docs/reference/research-paper-addendum-2026-02-20.md`
-- Formal end-goal acceptance gates: `docs/reference/compute-scaling-goal-checklist.md`.
-- Latest large-sample tranche (completed February 21, 2026):
-  - campaign root: `artifacts/scaling_campaign_g200_s0_30_run2`
-  - matched `g200 vs g60` scientific compare (30 seeds):
-    `artifacts/scaling_campaign_g200_s0_30_run2/analysis_g200_vs_g60/scientific_g200_vs_g60.json`
-  - full goal check (diminishing-returns-aware defaults): pass
-    `artifacts/scaling_campaign_g200_s0_30_run2/analysis_g200_vs_g60/scaling_goal_check_full_relaxed_v2.json`
-- That tranche shows significant improvement on `ensemble_sharpe`, `ensemble_annret`, and `pair_mean_abs_corr`, with positive `best_sharpe` improvement as well.
-- The same addendum reports that plateau strategy `v4` did not beat `v3` in that fixed-sample A/B.
-- The main paper PDF (`Alpha_evolve_paper.pdf`) still needs a narrative update to incorporate newer addendum findings.
+The research question was whether a longer search produced better or less-correlated programs in historical backtests. The [February protocol](docs/reference/research-paper-addendum-2026-02-20.md) describes a matched comparison of 60 and 200 generations across 30 seeds using the [small-universe configuration](configs/bench_sp500_scaling_monotonic_v4.toml).
+
+| Question | Public evidence |
+| --- | --- |
+| What did the researchers compare? | The [protocol](docs/reference/research-paper-addendum-2026-02-20.md) specifies seeds, checkpoints and a preset. The [comparison script](scripts/scientific_compare.py) shows how paired runs are scored. |
+| What did the historical report say? | The [March closeout](docs/reference/research-paper-addendum-2026-03-08.md) reports a pass under its practical criteria across two regimes. It also records a failure under the stricter criteria on the larger regime. |
+| Can a reader recalculate the 30-seed result? | The repository lacks the per-seed scores, the original matched comparison JSON and the frozen input snapshot for that campaign. The preset alone cannot reproduce the historical table. |
+
+The numerical effect sizes and significance of that campaign remain unverified here. These experiments evaluated historical backtests. Live profitability was outside their scope.
 
 ## Requirements
 
@@ -169,7 +165,7 @@ Useful scripts:
 - `scripts/fit_scaling_laws.py`
 - `scripts/generate_scaling_report.py`
 
-See `artifacts/` for generated run bundles and analysis outputs.
+Local benchmark runs write their bundles and analysis outputs to the Git-ignored `artifacts/` directory.
 
 Typical long-run evidence flow:
 
