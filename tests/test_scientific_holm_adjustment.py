@@ -223,3 +223,41 @@ def test_scientific_compare_main_applies_holm_adjustment(tmp_path, monkeypatch) 
     assert best["scientific_pass_unadjusted"] is True
     assert best["scientific_pass"] is False
     assert best["p_perm_one_sided_holm"] > 0.05
+
+
+def test_scientific_compare_uses_the_same_pairs_for_both_means(tmp_path, monkeypatch) -> None:
+    mod = _load_script_module("scientific_compare")
+    groups = {
+        "control": [(1, 0.3), (3, 0.2), ("inf", 0.1)],
+        "treatment": [(2, 0.1), ("inf", 0.2), (0, 0.0)],
+    }
+    for group, runs in groups.items():
+        for seed, (sharpe, drawdown) in enumerate(runs):
+            run_dir = tmp_path / group / f"run_seed{seed}"
+            csv_dir = run_dir / "backtest_portfolio_csvs"
+            csv_dir.mkdir(parents=True)
+            (run_dir / "SUMMARY.json").write_text("{}", encoding="utf-8")
+            (csv_dir / "backtest_summary_ensemble.csv").write_text(
+                f"Sharpe,AnnReturn,MaxDD\n{sharpe},-inf,{drawdown}\n", encoding="utf-8"
+            )
+
+    report_path = tmp_path / "report.json"
+    monkeypatch.setattr(sys, "argv", [
+        "scientific_compare.py",
+        "--control-root", str(tmp_path / "control"),
+        "--treatment-root", str(tmp_path / "treatment"),
+        "--out", str(report_path),
+        "--bootstrap", "50",
+    ])
+    assert mod.main() == 0
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    results = {row["metric"]: row for row in report["results"]}
+    sharpe = results["ensemble_sharpe"]
+    assert sharpe["n"] == 1
+    assert sharpe["control_mean"] == 1.0
+    assert sharpe["treatment_mean"] == 2.0
+    assert sharpe["mean_improvement"] == 1.0
+    assert "ensemble_annret" not in results
+    drawdown = results["ensemble_maxdd"]
+    assert drawdown["n"] == 3
+    assert drawdown["mean_improvement"] == pytest.approx(0.1)

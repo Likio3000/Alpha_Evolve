@@ -231,15 +231,19 @@ def _evaluate_metric(
     alpha: float,
     n_boot: int,
     seed: int,
-) -> dict[str, Any]:
-    if metric.higher_is_better:
-        improvements = treatment_vals - control_vals
-    else:
-        improvements = control_vals - treatment_vals
-
-    imp = improvements[np.isfinite(improvements)]
-    c = control_vals[np.isfinite(control_vals)]
-    t = treatment_vals[np.isfinite(treatment_vals)]
+) -> dict[str, Any] | None:
+    with np.errstate(invalid="ignore", over="ignore"):
+        if metric.higher_is_better:
+            improvements = treatment_vals - control_vals
+        else:
+            improvements = control_vals - treatment_vals
+    # A seed contributes to both group means and the paired change, or to none.
+    paired = np.isfinite(improvements)
+    if not paired.any():
+        return None
+    imp = improvements[paired]
+    c = control_vals[paired]
+    t = treatment_vals[paired]
     rng = np.random.default_rng(seed)
     ci_lo, ci_hi = _bootstrap_mean_ci(imp, n_boot=n_boot, alpha=alpha, rng=rng)
     p_sign = _sign_test_p_one_sided_improvement(imp)
@@ -308,25 +312,16 @@ def main() -> int:
 
     results: list[dict[str, Any]] = []
     for spec in DEFAULT_METRICS:
-        c_vals = []
-        t_vals = []
-        for s in common_seeds:
-            c = control[s].get(spec.name, np.nan)
-            t = treatment[s].get(spec.name, np.nan)
-            if pd.notna(c) and pd.notna(t):
-                c_vals.append(float(c))
-                t_vals.append(float(t))
-        if not c_vals:
-            continue
         res = _evaluate_metric(
             spec,
-            np.asarray(c_vals, dtype=float),
-            np.asarray(t_vals, dtype=float),
+            np.asarray([control[s].get(spec.name, np.nan) for s in common_seeds], dtype=float),
+            np.asarray([treatment[s].get(spec.name, np.nan) for s in common_seeds], dtype=float),
             alpha=float(args.alpha),
             n_boot=int(args.bootstrap),
             seed=int(args.seed),
         )
-        results.append(res)
+        if res is not None:
+            results.append(res)
 
     # Control family-wise error across the reported metric family.
     if results:
