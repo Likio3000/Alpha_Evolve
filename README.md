@@ -196,6 +196,8 @@ uv run python scripts/check_scaling_goal.py \
   --out artifacts/reports/scaling_goal_check.json
 ```
 
+The comparison in step 3 includes runs with a `SUMMARY.json`. If it cannot read a run's metrics, it reports the run directory and exits before writing the report.
+
 ## Repository Pointers
 
 - Main package: `src/alpha_evolve/`

@@ -159,6 +159,40 @@ def test_scientific_compare_rejects_duplicate_seed_dirs(tmp_path) -> None:
         mod._collect_group(root)
 
 
+@pytest.mark.parametrize(
+    "broken_file", ["SUMMARY.json", "backtest_portfolio_csvs/backtest_summary_ensemble.csv"]
+)
+def test_scientific_compare_reports_unreadable_run(tmp_path, monkeypatch, broken_file) -> None:
+    mod = _load_script_module("scientific_compare")
+    for group, scores in (("control", [1, 4]), ("treatment", [2, 1])):
+        for seed, score in enumerate(scores, start=1):
+            run = tmp_path / group / f"run_seed{seed}"
+            run.mkdir(parents=True)
+            (run / "SUMMARY.json").write_text(json.dumps({"best_metrics": {"Sharpe": score}}))
+        (tmp_path / group / "run_seed3_pending").mkdir()
+
+    report = tmp_path / "report.json"
+    monkeypatch.setattr(sys, "argv", [
+        "scientific_compare.py", "--control-root", str(tmp_path / "control"),
+        "--treatment-root", str(tmp_path / "treatment"), "--out", str(report),
+        "--bootstrap", "64",
+    ])
+    assert mod.main() == 0
+    valid_report = report.read_bytes()
+    payload = json.loads(valid_report)
+    assert payload["common_seeds"] == [1, 2]
+    assert payload["results"][0]["mean_improvement"] == -1.0
+
+    run = tmp_path / "treatment" / "run_seed2"
+    artifact = run / broken_file
+    artifact.parent.mkdir(exist_ok=True)
+    artifact.write_text("")
+    with pytest.raises(SystemExit) as exc:
+        mod.main()
+    assert str(run) in str(exc.value)
+    assert report.read_bytes() == valid_report
+
+
 def test_scientific_compare_main_applies_holm_adjustment(tmp_path, monkeypatch) -> None:
     mod = _load_script_module("scientific_compare")
     control_root = tmp_path / "control"

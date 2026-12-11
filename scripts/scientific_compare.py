@@ -128,7 +128,8 @@ def _collect_run_metrics(run_dir: Path) -> dict[str, float]:
 
 def _collect_group(root: Path) -> dict[int, dict[str, float]]:
     out: dict[int, dict[str, float]] = {}
-    for run_dir in sorted(root.glob("run_*")):
+    for summary_path in sorted(root.glob("run_*/SUMMARY.json")):
+        run_dir = summary_path.parent
         seed = _parse_seed(run_dir.name)
         if seed is None:
             continue
@@ -139,8 +140,8 @@ def _collect_group(root: Path) -> dict[int, dict[str, float]]:
             )
         try:
             out[seed] = _collect_run_metrics(run_dir)
-        except Exception:
-            continue
+        except Exception as exc:
+            raise ValueError(f"Cannot read comparison metrics for {run_dir}: {exc}") from exc
     return out
 
 
