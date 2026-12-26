@@ -15,6 +15,11 @@ from typing import Any, Sequence
 import numpy as np
 import pandas as pd
 
+if __name__ == "__main__" and not __package__:
+    from _sign_flip import exact_sign_flip
+else:
+    from scripts._sign_flip import exact_sign_flip
+
 
 def _aggregate(values: Sequence[float]) -> dict[str, Any]:
     xs = pd.Series([v for v in values if v is not None and pd.notna(v)], dtype="float64")
@@ -61,18 +66,7 @@ def _paired_sign_flip_pvalues(values: np.ndarray) -> tuple[float, float]:
         return 1.0, 1.0
     obs = float(np.mean(vals))
     if n <= 20:
-        all_means: list[float] = []
-        total = 1 << n
-        for mask in range(total):
-            signs = np.ones(n, dtype=float)
-            for i in range(n):
-                if (mask >> i) & 1:
-                    signs[i] = -1.0
-            all_means.append(float(np.mean(vals * signs)))
-        arr = np.asarray(all_means, dtype=float)
-        p_one = float(np.mean(arr >= obs))
-        p_two = float(np.mean(np.abs(arr) >= abs(obs)))
-        return p_one, p_two
+        return exact_sign_flip(vals, obs)
 
     rng = np.random.default_rng(12345)
     n_perm = 200000
