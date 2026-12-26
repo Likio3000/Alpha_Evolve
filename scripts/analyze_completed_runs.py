@@ -70,12 +70,10 @@ def _collect_run_metrics(run_dir: Path) -> dict[str, float]:
     ensemble_max_abs_corr = np.nan
     if cm_path.exists():
         cm = pd.read_csv(cm_path, index_col=0)
-        vals = []
-        for i in range(len(cm)):
-            for j in range(i + 1, len(cm)):
-                vals.append(abs(float(cm.iloc[i, j])))
-        if vals:
-            arr = np.asarray(vals, dtype=float)
+        # Match the original row-major order, excluding the diagonal.
+        upper = np.triu_indices(len(cm), k=1)
+        arr = np.abs(cm.to_numpy()[upper].astype(float, copy=False))
+        if arr.size:
             pair_mean_abs_corr = float(np.mean(arr))
             pair_max_abs_corr = float(np.max(arr))
             dup_pairs = float(np.sum(arr >= 0.999))
