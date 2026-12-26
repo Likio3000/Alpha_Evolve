@@ -178,3 +178,25 @@ def prob_mean_above(
     z = (mu - float(benchmark)) * math.sqrt(float(n_int)) / sigma
     return float(normal_cdf(z))
 
+
+
+def average_rank_ties(x: np.ndarray) -> np.ndarray:
+    """Return zero-based average ranks for a 1-D array, preserving stable ties."""
+    n = x.size
+    if n == 0:
+        return x.astype(float)
+    order = np.argsort(x, kind="mergesort")
+    sorted_x = x[order]
+    if sorted_x[0] == sorted_x[-1]:
+        return np.full(n, 0.5 * (n - 1))
+    tied = sorted_x[1:] == sorted_x[:-1]
+    ranks = np.empty(n, dtype=float)
+    if not tied.any():
+        ranks[order] = np.arange(n)
+        return ranks
+
+    # Each run occupies [start, stop), so its average index is (start+stop-1)/2.
+    bounds = np.concatenate(([0], np.flatnonzero(~tied) + 1, [n]))
+    averages = 0.5 * (bounds[:-1] + bounds[1:] - 1)
+    ranks[order] = np.repeat(averages, np.diff(bounds))
+    return ranks

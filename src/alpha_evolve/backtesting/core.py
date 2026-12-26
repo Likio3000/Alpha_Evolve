@@ -18,6 +18,7 @@ import pandas as pd  # For DataFrame rolling in hold period
 from alpha_evolve.evolution.data import DERIVED_VECTOR_FEATURES, get_sector_groups
 from .metrics import compute_annualized_return, compute_max_drawdown
 from alpha_evolve.utils.exposure import apply_net_exposure_target
+from alpha_evolve.utils.stats import average_rank_ties
 
 logger = logging.getLogger(__name__)
 
@@ -76,22 +77,7 @@ def _scale_signal_cross_sectionally(
         if n <= 1:
             scaled = np.zeros_like(clean_signal_vector)
         else:
-            order = np.argsort(clean_signal_vector, kind="mergesort")
-            ranks = np.empty(n, dtype=float)
-            xs = clean_signal_vector[order]
-            boundaries = np.empty(n + 1, dtype=bool)
-            boundaries[0] = True
-            if n > 1:
-                boundaries[1:-1] = xs[1:] != xs[:-1]
-            else:
-                boundaries[1:-1] = False
-            boundaries[-1] = True
-            idx = np.flatnonzero(boundaries)
-            for i in range(len(idx) - 1):
-                start = idx[i]
-                end = idx[i + 1]
-                avg_rank = 0.5 * (start + end - 1)
-                ranks[order[start:end]] = avg_rank
+            ranks = average_rank_ties(clean_signal_vector)
             scaled = (ranks / (n - 1 + 1e-9)) * 2.0 - 1.0
     elif method == "madz" or method == "mad":
         med = np.nanmedian(clean_signal_vector)
