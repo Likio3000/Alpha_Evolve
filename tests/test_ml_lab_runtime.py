@@ -54,3 +54,17 @@ def test_update_activity_from_progress_tracks_best_sharpe() -> None:
     assert activity is not None
     assert activity["sharpe_best"] == 0.8
     assert activity["last_message"] == "Finished HistGBM (baseline)"
+
+
+def test_missing_sharpe_preserves_previous_best() -> None:
+    state = JobState()
+    state.init_activity("job-1", {"sharpe_best": 0.4})
+    update_activity_from_progress(
+        controller=DashboardJobController(state),
+        job_id="job-1",
+        payload={"type": "ml_model_end", "model_label": "Test", "sharpe": None},
+    )
+
+    activity = state.get_activity("job-1")
+    assert activity["sharpe_best"] == 0.4
+    assert activity["last_message"] == "Finished Test"

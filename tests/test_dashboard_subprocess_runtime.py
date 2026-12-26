@@ -39,3 +39,13 @@ def test_pump_text_subprocess_output_reports_missing_stdout() -> None:
 
     assert code == 1
     assert errors
+
+
+def test_unfinished_process_reports_failure_after_wait_timeout() -> None:
+    def timed_out(timeout):
+        raise TimeoutError
+
+    proc = SimpleNamespace(stdout=iter([]), wait=timed_out, poll=lambda: None)
+    assert pump_text_subprocess_output(
+        proc=proc, handle_line=lambda line: None, wait_timeout=1.0
+    ) == 1

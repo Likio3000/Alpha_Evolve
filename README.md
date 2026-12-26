@@ -45,6 +45,19 @@ sh scripts/setup_env.sh
 
 `uv` is recommended for running commands quickly. If you do not use `uv`, replace `uv run ...` with your Python environment equivalent.
 
+## CI checks
+
+CI runs a dashboard type check before installing the scientific packages and
+building the UI. For the same early feedback in a fresh Python 3.12 environment,
+run `python -m pip install -c requirements.txt mypy` and then `python -m mypy`.
+CI checks the same files again with the project's installed type information.
+
+The quick benchmark exercises the pipeline offline. When the checkout has no
+CSV files in `data_sp500_small/`, the workflow generates deterministic synthetic
+prices for 30 symbols over 756 days. Existing CSVs take precedence. Synthetic
+results only verify that the pipeline runs. Local benchmark commands still
+require the data described below.
+
 ## Quick Start
 
 ### 1. Prepare data

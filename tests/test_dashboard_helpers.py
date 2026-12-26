@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from alpha_evolve.dashboard.api.helpers import ROOT, build_pipeline_args, resolve_config_path
@@ -66,6 +67,9 @@ def test_resolve_latest_run_dir_falls_back_when_latest_is_stale(tmp_path: Path) 
     older.mkdir()
     newest = pipeline_dir / "run_newest"
     newest.mkdir()
+    # Consecutive mkdir calls can have the same timestamp on the CI filesystem.
+    os.utime(older, (1_700_000_000, 1_700_000_000))
+    os.utime(newest, (1_700_000_010, 1_700_000_010))
     (pipeline_dir / "LATEST").write_text("run_missing", encoding="utf-8")
 
     resolved = resolve_latest_run_dir(pipeline_dir, project_root=tmp_path)

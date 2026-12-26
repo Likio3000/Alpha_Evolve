@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 import queue as queue_mod
 from queue import Queue
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, TextIO
 
 from django.http import HttpRequest, HttpResponseNotAllowed
 from django.views.decorators.csrf import csrf_exempt
@@ -113,7 +113,7 @@ def _pipeline_worker(
             pass
 
     class _TeeStream(io.TextIOBase):
-        def __init__(self, stream: io.TextIOBase | None) -> None:
+        def __init__(self, stream: TextIO | None) -> None:
             super().__init__()
             self._stream = stream
             self._buffer = ""
@@ -164,9 +164,18 @@ def _pipeline_worker(
         def encoding(self) -> str:
             return self._encoding
 
+        # TextIOBase stubs allow assignment, but stream metadata is read-only.
+        @encoding.setter
+        def encoding(self, value: str) -> None:
+            raise AttributeError("encoding is read-only")
+
         @property
-        def errors(self) -> str:
+        def errors(self) -> str | None:
             return self._errors
+
+        @errors.setter
+        def errors(self, value: str | None) -> None:
+            raise AttributeError("errors is read-only")
 
     original_stdout = sys.stdout
     original_stderr = sys.stderr
@@ -178,9 +187,9 @@ def _pipeline_worker(
     from alpha_evolve.cli.pipeline import parse_args, run_pipeline_programmatic
 
     try:
-        from alpha_evolve.cli.pipeline import options_from_namespace  # type: ignore[attr-defined]
+        from alpha_evolve.cli.pipeline import options_from_namespace
     except ImportError:
-        options_from_namespace = None  # type: ignore
+        options_from_namespace = None
     from alpha_evolve.utils import logging as logging_setup
 
     original_setup = logging_setup.setup_logging

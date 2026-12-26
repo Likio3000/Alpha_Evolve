@@ -15,6 +15,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check dashboard types before installing the scientific stack
+        run: |
+          python -m pip install -c requirements.txt mypy
+          python -m mypy
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -24,15 +28,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -e .
+      # Installed third-party stubs can change inference even with follow_imports=skip.
+      - name: Verify types with all dependencies
+        run: python -m mypy
       - name: Build dashboard UI
         run: |
           npm --prefix dashboard-ui ci
           npm --prefix dashboard-ui run lint
           npm --prefix dashboard-ui run build
-      - name: Run mypy
-        run: mypy
       - name: Run pytest
         run: SKIP_MP_TESTS=1 pytest -q
+      - name: Generate synthetic smoke data if the sample is absent
+        run: python .github/scripts/prepare_smoke_data.py
       - name: Run quick benchmark smoke
         env:
           BENCH_CONFIG: configs/bench_sp500_small_ci.toml

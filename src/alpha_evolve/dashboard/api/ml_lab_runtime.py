@@ -70,7 +70,7 @@ def update_activity_from_progress(
         message = f"Finished {label} ({variant})" if variant else f"Finished {label}"
         sharpe = payload.get("sharpe")
         try:
-            sharpe_value = float(sharpe)
+            sharpe_value = float(sharpe) if sharpe is not None else None
         except Exception:
             sharpe_value = None
         if sharpe_value is not None:
