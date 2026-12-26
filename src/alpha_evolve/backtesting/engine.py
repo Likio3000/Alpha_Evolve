@@ -57,11 +57,24 @@ def _corr_matrix(returns_matrix: np.ndarray) -> np.ndarray:
         return np.zeros((0, 0), dtype=float)
     k = R.shape[0]
     out = np.eye(k, dtype=float)
-    for i in range(k):
-        for j in range(i + 1, k):
-            c = _safe_corr(R[i], R[j])
-            out[i, j] = c
-            out[j, i] = c
+    if k == 1 or R.shape[1] < 2:
+        return out
+
+    # Center contiguous rows once. Keep the same per-pair dot product as
+    # _safe_corr so rounding at ensemble selection thresholds stays stable.
+    clean = np.nan_to_num(R, nan=0.0, posinf=0.0, neginf=0.0)
+    rows = [row - float(np.mean(row)) for row in np.ascontiguousarray(clean)]
+    norms = np.array([np.linalg.norm(row) for row in rows])
+    with np.errstate(invalid="ignore", over="ignore"):
+        for i in range(k - 1):
+            denom = norms[i] * norms[i + 1 :]
+            valid = np.isfinite(denom) & (denom >= 1e-12)
+            dots = [np.dot(rows[i], row) for row in rows[i + 1 :]]
+            upper = out[i, i + 1 :]
+            np.divide(dots, denom, out=upper, where=valid)
+            upper[~np.isfinite(upper)] = 0.0
+            np.clip(upper, -1.0, 1.0, out=upper)
+            out[i + 1 :, i] = upper
     return out
 
 
