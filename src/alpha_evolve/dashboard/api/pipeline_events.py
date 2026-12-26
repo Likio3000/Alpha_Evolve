@@ -5,7 +5,7 @@ import json
 import time
 from pathlib import Path
 from queue import Queue
-from typing import Any
+from typing import Any, TextIO
 
 from .job_controller import DashboardJobController
 
@@ -72,7 +72,7 @@ class PipelineEventForwarder:
         self._event_queue = event_queue
         self._client_queue = client_queue
         self._cleanup_delay_seconds = cleanup_delay_seconds
-        self._log_handle = None
+        self._log_handle: TextIO | None = None
 
     def _log_line(self, line: str) -> None:
         if not isinstance(line, str):
@@ -141,7 +141,7 @@ class PipelineEventForwarder:
             self._touch_activity(run_dir=run_dir.strip())
         sharpe = item.get("sharpe_best")
         try:
-            value = float(sharpe)
+            value = float(sharpe) if sharpe is not None else None
         except (TypeError, ValueError):
             value = None
         if value is not None:
@@ -173,7 +173,7 @@ class PipelineEventForwarder:
         elif event_type == "score":
             sharpe = item.get("sharpe_best")
             try:
-                value = float(sharpe)
+                value = float(sharpe) if sharpe is not None else None
             except (TypeError, ValueError):
                 value = None
             if value is not None:

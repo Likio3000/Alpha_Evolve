@@ -220,15 +220,29 @@ async def test_pipeline_worker_final_uses_returned_run_dir_sharpe(
             ),
         ),
     )
+    original_streams = sys.stdout, sys.stderr
+
+    def run_with_redirected_streams(*_args, **_kwargs):
+        for stream, original in zip((sys.stdout, sys.stderr), original_streams):
+            assert stream is not original
+            assert stream.encoding == original.encoding
+            assert stream.errors == original.errors
+            with pytest.raises(AttributeError):
+                stream.encoding = "ascii"
+            with pytest.raises(AttributeError):
+                stream.errors = "ignore"
+        return actual_run
+
     monkeypatch.setattr(
         pipeline_mod,
         "run_pipeline_programmatic",
-        lambda *_args, **_kwargs: actual_run,
+        run_with_redirected_streams,
     )
 
     event_queue: "queue_mod.Queue[dict[str, object]]" = queue_mod.Queue()
     dashboard_env.run_pipeline._pipeline_worker(["1"], str(dashboard_env.helpers.ROOT), event_queue)
 
+    assert (sys.stdout, sys.stderr) == original_streams
     final_event = None
     while True:
         try:

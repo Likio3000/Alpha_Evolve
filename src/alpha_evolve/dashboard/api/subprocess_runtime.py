@@ -41,6 +41,7 @@ def pump_text_subprocess_output(
         if handle_error is not None:
             handle_error(exc)
     finally:
+        code: int | None
         try:
             if wait_timeout is None:
                 code = proc.wait()
