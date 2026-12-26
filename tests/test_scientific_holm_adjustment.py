@@ -10,7 +10,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -261,3 +260,45 @@ def test_scientific_compare_uses_the_same_pairs_for_both_means(tmp_path, monkeyp
     drawdown = results["ensemble_maxdd"]
     assert drawdown["n"] == 3
     assert drawdown["mean_improvement"] == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize(
+    "stem",
+    [
+        "scientific_compare",
+        "benchmark_sp500",
+        "analyze_completed_runs",
+        "aggregate_parallel_benchmarks",
+    ],
+)
+def test_exact_sign_flip_matches_scalar_reference(stem):
+    from itertools import product
+
+    mod = _load_script_module(stem)
+    for values in (
+        np.array([np.nan, np.inf]),
+        np.array([-1.0]),
+        np.array([0.0, 0.0]),
+        np.array([0.25, -0.25, 0.0, 0.5, np.nan, np.inf]),
+        np.array([1e16, 1.0, -1e16, 0.1, -0.3, 0.2, -2.0, 3.0]),
+    ):
+        finite = values[np.isfinite(values)]
+        expected = (1.0, 1.0)
+        if finite.size:
+            observed = np.mean(finite)
+            means = np.array(
+                [
+                    np.mean(finite * signs)
+                    for signs in product([1.0, -1.0], repeat=len(finite))
+                ]
+            )
+            expected = (
+                np.mean(means >= observed),
+                np.mean(abs(means) >= abs(observed)),
+            )
+        assert mod._paired_sign_flip_pvalues(values) == expected
+
+
+def test_exact_sign_flip_counts_both_extremes_across_batches():
+    mod = _load_script_module("scientific_compare")
+    assert mod._paired_sign_flip_pvalues(np.ones(20)) == (1 / 2**20, 2 / 2**20)
