@@ -14,6 +14,7 @@ import copy
 import json
 import logging
 import sys
+import tempfile
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -28,14 +29,19 @@ for path in (SRC, ROOT):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from alpha_evolve.cli.pipeline import PipelineOptions, run_pipeline_programmatic
 from alpha_evolve.backtesting import engine as bt_engine
+from alpha_evolve.cli.pipeline import (
+    PipelineOptions,
+    _resolve_data_dir,
+    run_pipeline_programmatic,
+)
 from alpha_evolve.config import BacktestConfig, EvolutionConfig
 from alpha_evolve.config.layering import (
     _flatten_sectioned_config,
     layer_dataclass_config,
     load_config_file,
 )
+from scripts import benchmark_progress
 
 
 def _parse_seeds(spec: str) -> list[int]:
@@ -484,6 +490,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p.add_argument("--seeds", default=None, help="Seed list: '0,1,2' or range '0:5' (end exclusive)")
     p.add_argument("--threshold-sharpe", type=float, default=1.0, help="Sharpe proxy threshold for time-to-threshold")
     p.add_argument("--outdir", default="artifacts/benchmarks", help="Directory to write benchmark reports")
+    progress = p.add_mutually_exclusive_group()
+    progress.add_argument(
+        "--save-progress", action="store_true",
+        help="Save progress.json after every complete seed for a possible retry",
+    )
+    progress.add_argument(
+        "--resume-from", type=Path, metavar="PROGRESS_JSON",
+        help="Resume a trusted local progress.json with the same benchmark inputs",
+    )
     p.add_argument("--log-level", default="INFO")
     p.add_argument("--debug", action="store_true")
     p.add_argument(
@@ -568,27 +583,44 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     stamp = time.strftime("%Y%m%d_%H%M%S")
     out_root = (ROOT / args.outdir).resolve() if not Path(args.outdir).is_absolute() else Path(args.outdir).resolve()
-    bench_dir = out_root / f"sp500_bench_{args.mode}_{stamp}"
-    runs_root = bench_dir / "pipeline_runs_cs"
-    bench_dir.mkdir(parents=True, exist_ok=True)
-    runs_root.mkdir(parents=True, exist_ok=True)
-
-    (bench_dir / "config.json").write_text(
-        json.dumps(
-            {
-                "path": str(config_path),
-                "evolution": asdict(base_evo),
-                "backtest": asdict(base_bt),
-                "checkpoint_gens": checkpoint_gens,
-            },
-            indent=2,
-        )
-    )
-
+    config = {
+        "path": str(config_path),
+        "evolution": asdict(base_evo),
+        "backtest": asdict(base_bt),
+        "checkpoint_gens": checkpoint_gens,
+    }
     records: list[dict[str, Any]] = []
-    csv_rows: list[dict[str, Any]] = []
-    checkpoint_rows: list[dict[str, Any]] = []
-    for seed in seeds:
+    signature = None
+    prefix = f"sp500_bench_{args.mode}_{stamp}"
+    if args.save_progress or args.resume_from:
+        signature = benchmark_progress.fingerprint(
+            ROOT,
+            config_path,
+            {Path(_resolve_data_dir(c.data_dir)) for c in (base_evo, base_bt)},
+            dict(
+                config,
+                seeds=seeds,
+                mode=args.mode,
+                threshold=args.threshold_sharpe,
+                skip_plots=args.skip_plots,
+                debug=args.debug,
+            ),
+        )
+        if args.resume_from:
+            records = benchmark_progress.load(args.resume_from, signature, seeds)
+        # Each attempt owns its progress and reports, even for simultaneous retries.
+        out_root.mkdir(parents=True, exist_ok=True)
+        bench_dir = Path(tempfile.mkdtemp(prefix=prefix + "_", dir=out_root))
+        if records:
+            benchmark_progress.save(bench_dir / "progress.json", signature, records)
+        print(f"[benchmark] Progress -> {bench_dir / 'progress.json'}", flush=True)
+    else:
+        bench_dir = out_root / prefix
+    runs_root = bench_dir / "pipeline_runs_cs"
+    runs_root.mkdir(parents=True, exist_ok=True)
+    (bench_dir / "config.json").write_text(json.dumps(config, indent=2))
+
+    for seed in seeds[len(records):]:
         evo = copy.deepcopy(base_evo)
         bt = copy.deepcopy(base_bt)
         evo.seed = int(seed)
@@ -622,26 +654,36 @@ def main(argv: Sequence[str] | None = None) -> int:
                 logger=logger,
             )
             record["checkpoint_results"] = ckpt_records
-            for g, ck in sorted(ckpt_records.items()):
-                row = {
-                    "seed": int(seed),
-                    "generation": int(g),
-                    "run_dir": str(run_dir),
-                    "best_alpha": ck.get("best_alpha"),
-                    "best_backtest_sharpe": ck.get("best_backtest_sharpe"),
-                    "ensemble_portfolio_sharpe": ck.get("ensemble_portfolio_sharpe"),
-                }
-                corr_sel = ck.get("corr_selected") or {}
-                corr_raw = ck.get("corr_raw_topk") or {}
-                row["ensemble_k"] = corr_sel.get("k")
-                row["selected_avg_abs_corr"] = corr_sel.get("avg_abs_corr")
-                row["selected_max_abs_corr"] = corr_sel.get("max_abs_corr")
-                row["raw_topk_k"] = corr_raw.get("k")
-                row["raw_topk_avg_abs_corr"] = corr_raw.get("avg_abs_corr")
-                row["raw_topk_max_abs_corr"] = corr_raw.get("max_abs_corr")
-                checkpoint_rows.append(row)
         records.append(record)
-        csv_rows.append(_flatten_record_for_csv(record))
+        if signature is not None:
+            if not (Path(run_dir) / "SUMMARY.json").is_file() or (
+                set(record.get("checkpoint_results", {})) != set(checkpoint_gens)
+            ):
+                raise RuntimeError(f"Incomplete outputs for seed {seed}; progress not advanced")
+            benchmark_progress.save(bench_dir / "progress.json", signature, records)
+
+    # Rebuild both reports in seed order from the complete prefix and new work.
+    csv_rows = [_flatten_record_for_csv(record) for record in records]
+    checkpoint_rows: list[dict[str, Any]] = []
+    for record in records:
+        for g, ck in sorted(record.get("checkpoint_results", {}).items(), key=lambda x: int(x[0])):
+            row = {
+                "seed": record["seed"],
+                "generation": int(g),
+                "run_dir": record["run_dir"],
+                "best_alpha": ck.get("best_alpha"),
+                "best_backtest_sharpe": ck.get("best_backtest_sharpe"),
+                "ensemble_portfolio_sharpe": ck.get("ensemble_portfolio_sharpe"),
+            }
+            corr_sel = ck.get("corr_selected") or {}
+            corr_raw = ck.get("corr_raw_topk") or {}
+            row["ensemble_k"] = corr_sel.get("k")
+            row["selected_avg_abs_corr"] = corr_sel.get("avg_abs_corr")
+            row["selected_max_abs_corr"] = corr_sel.get("max_abs_corr")
+            row["raw_topk_k"] = corr_raw.get("k")
+            row["raw_topk_avg_abs_corr"] = corr_raw.get("avg_abs_corr")
+            row["raw_topk_max_abs_corr"] = corr_raw.get("max_abs_corr")
+            checkpoint_rows.append(row)
 
     df = pd.DataFrame(csv_rows)
     df.to_csv(bench_dir / "runs.csv", index=False)
@@ -668,6 +710,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "raw_topk_avg_abs_corr": _aggregate(corr_raw_avg),
         "raw_topk_max_abs_corr": _aggregate(corr_raw_max),
     }
+    if args.resume_from:
+        report["resumed_from"] = str(args.resume_from.resolve())
     (bench_dir / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     if checkpoint_rows:
         cp_df = pd.DataFrame(checkpoint_rows)
