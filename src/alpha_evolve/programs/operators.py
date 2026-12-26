@@ -4,6 +4,7 @@ import numpy as np
 
 # Imports from the types module
 from .types import TypeId, OpSpec, OP_REGISTRY, SAFE_MAX, EPS
+from alpha_evolve.utils.stats import average_rank_ties as _average_rank_ties_1d
 
 ###############################################################################
 # 2 -- Primitive operators (and helpers)
@@ -41,33 +42,6 @@ def register_op(name: str, *, in_types: Tuple[TypeId, ...], out: TypeId,
         OP_REGISTRY[name] = OpSpec(fn, in_types, out, is_cross_sectional_aggregator, is_elementwise)
         return fn
     return _wrapper
-
-
-def _average_rank_ties_1d(x: np.ndarray) -> np.ndarray:
-    """Average-tie ranks [0..n-1] with stable sorting.
-
-    Returns float ranks with ties assigned the mean of their index ranges.
-    """
-    n = x.size
-    if n == 0:
-        return x.astype(float)
-    order = np.argsort(x, kind="mergesort")
-    ranks = np.empty(n, dtype=float)
-    xs = x[order]
-    boundaries = np.empty(n + 1, dtype=bool)
-    boundaries[0] = True
-    if n > 1:
-        boundaries[1:-1] = xs[1:] != xs[:-1]
-    else:
-        boundaries[1:-1] = False
-    boundaries[-1] = True
-    idx = np.flatnonzero(boundaries)
-    for i in range(len(idx) - 1):
-        start = idx[i]
-        end = idx[i + 1]
-        avg_rank = 0.5 * (start + end - 1)
-        ranks[order[start:end]] = avg_rank
-    return ranks
 
 
 @register_op("add", in_types=("scalar", "scalar"), out="scalar", is_elementwise=True)

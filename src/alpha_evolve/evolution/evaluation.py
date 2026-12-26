@@ -20,6 +20,7 @@ from alpha_evolve.programs.types import (
 from alpha_evolve.backtesting.metrics import compute_max_drawdown
 from alpha_evolve.utils.exposure import apply_net_exposure_target
 from alpha_evolve.utils import stats as ae_stats
+from alpha_evolve.utils.stats import average_rank_ties as _average_rank_ties
 
 
 # Module-level cache (least-recently used)
@@ -658,33 +659,6 @@ def _demean_by_groups(x: np.ndarray, groups: np.ndarray) -> np.ndarray:
     # Re-center overall and clip to keep parity with scaling
     out = out - np.mean(out)
     return np.clip(out, -1, 1)
-
-
-def _average_rank_ties(x: np.ndarray) -> np.ndarray:
-    """Compute average ranks [0..n-1] with tie handling.
-
-    Uses stable sort and assigns each equal-value run the mean of its index range.
-    """
-    n = x.size
-    if n == 0:
-        return x.astype(float)
-    order = np.argsort(x, kind="mergesort")
-    ranks = np.empty(n, dtype=float)
-    xs = x[order]
-    # boundaries mask has True at run starts and at the sentinel end
-    boundaries = np.empty(n + 1, dtype=bool)
-    boundaries[0] = True
-    if n > 1:
-        boundaries[1:-1] = xs[1:] != xs[:-1]
-    else:
-        boundaries[1:-1] = False
-    boundaries[-1] = True
-    idx = np.flatnonzero(boundaries)
-    for i in range(len(idx) - 1):
-        start, end = idx[i], idx[i + 1]
-        avg = (start + end - 1) / 2.0
-        ranks[order[start:end]] = avg
-    return ranks
 
 
 def _compute_pnl_summary(
