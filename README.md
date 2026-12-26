@@ -167,7 +167,31 @@ Useful scripts:
 
 Local benchmark runs write their bundles and analysis outputs to the Git-ignored `artifacts/` directory.
 
-Typical long-run evidence flow:
+### Recover an interrupted serial benchmark
+
+Use `--save-progress` to record each finished seed. The command prints a local
+`progress.json` path. If the process stops, repeat the same command with
+`--resume-from` and that path in place of `--save-progress`.
+
+```bash
+bash scripts/benchmark_sp500.sh --mode quick --seeds 10:50 --save-progress
+bash scripts/benchmark_sp500.sh --mode quick --seeds 10:50 --resume-from /path/to/progress.json
+```
+
+Keep earlier output directories in place. Each retry creates a separate directory
+and runs only the remaining seeds, starting the interrupted seed from scratch.
+The new reports include all seeds in order. Use the `run_dir` values in
+`runs.json` to find individual outputs, since `pipeline_runs_cs` in the retry
+directory holds only new runs. If a retry also stops, use its latest progress file.
+
+Use trusted local files and keep the environment and inputs unchanged throughout.
+The harness checks the ordered seeds, effective settings, config file, project
+Python sources, input CSV contents, Python, NumPy, pandas and `PYTHONHASHSEED`
+at startup. Input hashing adds startup time only when recovery is enabled.
+A missing run summary or incomplete requested generation checkpoints prevent
+progress from advancing. Recovery applies to the serial harness only.
+
+### Typical long-run evidence flow
 
 ```bash
 # 1) Run campaign
