@@ -169,3 +169,28 @@ def test_deduplicate_results_by_return_corr_disables_when_threshold_out_of_range
     assert [str(r["AlphaID"]) for r in kept_rows] == ["Alpha_01", "Alpha_02"]
     assert [n for n, _ in kept_returns] == ["Alpha_01", "Alpha_02"]
     assert report["enabled"] is False
+
+
+def test_corr_matrix_matches_pairwise_reference_without_mutating_inputs():
+    from alpha_evolve.backtesting.engine import _safe_corr
+
+    rng = np.random.default_rng(27)
+    mixed = rng.normal(size=(12, 129))
+    mixed[0, :3] = [np.nan, np.inf, -np.inf]
+    mixed[1] = 2.0
+    mixed[2] *= 1e-16
+    mixed[3] = -mixed[4]
+    mixed[5] = mixed[4]
+    for rows in (mixed, mixed[:, ::2], mixed[:, :1], mixed[:, :0], mixed[:1]):
+        original = rows.copy()
+        expected = np.eye(len(rows))
+        for i, row in enumerate(rows):
+            for j in range(i):
+                expected[i, j] = expected[j, i] = _safe_corr(rows[j], row)
+        np.testing.assert_array_equal(_corr_matrix(rows), expected)
+        np.testing.assert_array_equal(rows, original)
+
+
+def test_corr_matrix_handles_missing_rows():
+    assert _corr_matrix(np.empty((0, 4))).shape == (0, 0)
+    assert _corr_matrix(np.arange(3)).shape == (0, 0)
